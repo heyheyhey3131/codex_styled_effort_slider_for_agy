@@ -79,11 +79,41 @@ node assets/sliderPatch/tools/auto-heal.cjs                # 检查并修复（�
   滑条只显示原生档位，模型行不会重复，也不会报错。
 - 插件目录 `assets/sliderPatch/` 是唯一运行时来源，自包含、无外部路径依赖；
   删除其他源码副本不影响滑条。
-- 注意：`third-party-model-patch` 的 `assets/preload-inject.js` 内联了一份**旧版**滑条代码
+- 注意：`third-party-model-patch` 的 `assets/preload-inject.js` 内联了一份滑条代码
   （带同样的 `__AG_CODEX_EFFORT_SLIDER_START__` 标记）。重跑该插件的模型补丁会把它追加回来，
-  覆盖/抵消本插件对 `lib/client.js` 的改动。需要时先重跑本插件的安装或 `auto-heal.cjs`。
+  覆盖/抵消本插件对 `lib/client.js` 的改动。**2026-12-04 已把该内联副本同步为当前版本**；
+  以后改完 `lib/client.js` 请跑 `node assets/sliderPatch/tools/sync-model-patch-embed.cjs`
+  再重打两个补丁，避免两份代码漂移。
 
 ## 本机改动记录
+
+### 2026-12-04 · v1.3.2：修复切换模型时整个 Hub 黑屏卡死（React removeChild 崩溃）
+
+症状：在模型菜单里从原生模型（如 Gemini 4 Hydrogen）切到第三方模型后，整个窗口内容
+变黑、只剩标题栏按钮可点，必须重开窗口/应用才恢复；main.log 里没有渲染进程崩溃记录。
+
+根因：`syncAntigravityDomDecorations` 为了在折叠触发器上显示档位，直接
+`outerSpan.removeChild(...)` 删掉了 **React 渲染的** `span.opacity-70` 档位后缀；
+菜单行里也用 `sib.textContent = ...` 替换了 React 的文本节点。React 仍持有这些节点的
+fiber，下一次协调（切换模型必然触发）执行 `removeChild` 时抛
+`NotFoundError: The node to be removed is not a child of this node`，
+整棵 Hub React 树被卸载 → 黑屏卡死。
+
+修复（只改 DOM 所有权边界，不改交互）：
+
+- 触发器：不再删除任何 React 子节点；原生后缀 span 用 `display:none !important` 隐藏，
+  档位文字一律写进我们自己的 `span[data-ces-part="trigger-effort"]`；
+  单档位（locked）模型恢复原生后缀显示。
+- 菜单行：不再改写原生档位 span 的 textContent；隐藏它并插入我们自己的
+  `span[data-ces-part="group-effort"]` 承载文字与颜色。
+- `syncTriggerColor` 只给我们自己的 span 着色，不再把 React 的 span 认领为已有。
+
+验证：CDP 真实鼠标在原生 ↔ 第三方模型间切换 24 次，0 异常、0 黑屏；
+滑条拖拽切档与代理 `Effort override` 日志正常。
+
+同步：`third-party-model-patch/assets/preload-inject.js` 内联的滑条副本已同步为本版本。
+回滚：用 `client.js.bak-menu-autoclose-<时间戳>` 覆盖后重跑 `patch-asar.cjs`
+（会同时回滚本修复）。
 
 ### 2026-11-18 · v1.3.1：点击模型行后自动收起下拉栏（ces-menu-autoclose）
 

@@ -2114,12 +2114,12 @@
     var claudeFlag = typeof isClaude === "boolean" ? isClaude : isClaudeModel(agTrigger ? agTrigger.textContent : "");
     var color = valueColorFor(label, index, count, isMax, hasOffFirst, claudeFlag);
 
-    // 1. Antigravity 原生触发按钮：只给档位后缀 span 着色，保持模型名称本身清晰易读
+    // 1. Antigravity 原生触发按钮：只给我们自己的档位后缀 span 着色。
+    // 原生 span 归 React 所有，不能认领/改写它（见 syncAntigravityDomDecorations）。
     var agTrigger = findAntigravityTrigger(d);
     if (agTrigger) {
-      var effortSpan = agTrigger.querySelector("span.opacity-70, [data-ces-part='trigger-effort']");
+      var effortSpan = agTrigger.querySelector("[data-ces-part='trigger-effort']");
       if (effortSpan) {
-        effortSpan.setAttribute("data-ces-part", "trigger-effort");
         effortSpan.style.color = color || "";
         effortSpan.style.opacity = color ? "1" : "";
         effortSpan.style.fontWeight = color ? "600" : "";
@@ -3690,21 +3690,38 @@
       if (triggerBtn) {
         var outerSpan = triggerBtn.querySelector("span.min-w-0");
         if (outerSpan) {
-          var allSpans = outerSpan.querySelectorAll("span");
-          for (var sIdx = 1; sIdx < allSpans.length; sIdx += 1) {
-            if (allSpans[sIdx].parentNode === outerSpan) {
-              outerSpan.removeChild(allSpans[sIdx]);
+          // React owns every child of this label span: the model-name text node
+          // and the native effort suffix spans. removeChild()/textContent on a
+          // React-owned node leaves React holding a detached fiber; the next
+          // commit (e.g. switching models) then throws NotFoundError inside
+          // removeChild and unmounts the entire Hub — the black-screen freeze.
+          // Only our own span may be added/removed; native spans are hidden.
+          var effortSpan = outerSpan.querySelector("[data-ces-part='trigger-effort']");
+          var childSpans = outerSpan.querySelectorAll("span");
+          if (profile.locked) {
+            // Single-level models keep the native suffix exactly as rendered.
+            if (effortSpan && effortSpan.parentNode) effortSpan.parentNode.removeChild(effortSpan);
+            effortSpan = null;
+            for (var rIdx = 0; rIdx < childSpans.length; rIdx += 1) {
+              if (childSpans[rIdx].parentNode === outerSpan && childSpans[rIdx].style.display === "none") {
+                childSpans[rIdx].style.removeProperty("display");
+              }
             }
-          }
-          var effortSpan = outerSpan.querySelector("span.opacity-70, [data-ces-part='trigger-effort']");
-          // Third-party (proxy) models have no native effort suffix in the
-          // collapsed trigger; add one so the strength shows next to the name,
-          // mirroring native Gemini/Claude triggers.
-          if (!effortSpan && profile.proxy && !profile.locked && profile.currentLabel) {
-            effortSpan = doc.createElement("span");
-            effortSpan.className = "opacity-70";
-            effortSpan.setAttribute("data-ces-part", "trigger-effort");
-            outerSpan.appendChild(effortSpan);
+          } else {
+            for (var sIdx = 0; sIdx < childSpans.length; sIdx += 1) {
+              var childSpan = childSpans[sIdx];
+              if (childSpan.parentNode !== outerSpan || childSpan === effortSpan) continue;
+              if (childSpan.style.display !== "none") childSpan.style.setProperty("display", "none", "important");
+            }
+            // Third-party (proxy) models have no native effort suffix in the
+            // collapsed trigger; native ones do. Either way we render our own
+            // span so the strength shows next to the name without touching React.
+            if (!effortSpan && profile.currentLabel) {
+              effortSpan = doc.createElement("span");
+              effortSpan.className = "opacity-70";
+              effortSpan.setAttribute("data-ces-part", "trigger-effort");
+              outerSpan.appendChild(effortSpan);
+            }
           }
           if (!profile.locked && profile.baseName) {
             var firstNode = outerSpan.firstChild;
@@ -3757,22 +3774,36 @@
           }
         }
 
-        // 模型名右侧的档位标签 (<span class="shrink-0 opacity-70 text-xs">)
+        // 模型名右侧的档位标签 (<span class="shrink-0 opacity-70 text-xs">)。
+        // 原生 span 归 React 所有：改写它的 textContent 会替换掉 React 的文本节点，
+        // 下一次协调（例如切换模型）就会 removeChild 失败并把整个 Hub 卸成黑屏。
+        // 因此隐藏原生 span，用我们自己的兄弟 span 承载档位文字与颜色。
         var sib = gSpan.nextElementSibling;
-        if (sib && sib.tagName === "SPAN") {
+        var rowEffort = gSpan.parentNode ? gSpan.parentNode.querySelector("[data-ces-part='group-effort']") : null;
+        if (!rowEffort && gSpan.parentNode) {
+          rowEffort = doc.createElement("span");
+          rowEffort.className = sib && sib.tagName === "SPAN" ? sib.className : "shrink-0 opacity-70 text-xs";
+          rowEffort.setAttribute("data-ces-part", "group-effort");
+          if (sib && sib.parentNode === gSpan.parentNode) gSpan.parentNode.insertBefore(rowEffort, sib.nextSibling);
+          else gSpan.parentNode.insertBefore(rowEffort, gSpan.nextSibling);
+        }
+        if (sib && sib.tagName === "SPAN" && sib !== rowEffort && sib.style.display !== "none") {
+          sib.style.setProperty("display", "none", "important");
+        }
+        if (rowEffort) {
           var displayEffort = isSelectedModel ? profile.currentLabel : rowProf.currentLabel;
           var displayIdx = isSelectedModel ? profile.currentIndex : rowProf.currentIndex;
           var displayCount = rowProf.levels.length;
           var displayMax = displayCount > 1 && displayIdx === displayCount - 1;
-          if (sib.textContent !== displayEffort) {
-            sib.textContent = displayEffort;
+          if (rowEffort.textContent !== displayEffort) {
+            rowEffort.textContent = displayEffort;
           }
           var rowColor = valueColorFor(displayEffort, displayIdx, displayCount, displayMax, false) || "";
-          if (sib.style.color !== rowColor) sib.style.color = rowColor;
+          if (rowEffort.style.color !== rowColor) rowEffort.style.color = rowColor;
           var rowOpacity = rowColor ? "1" : "";
-          if (sib.style.opacity !== rowOpacity) sib.style.opacity = rowOpacity;
+          if (rowEffort.style.opacity !== rowOpacity) rowEffort.style.opacity = rowOpacity;
           var rowWeight = rowColor ? "600" : "";
-          if (sib.style.fontWeight !== rowWeight) sib.style.fontWeight = rowWeight;
+          if (rowEffort.style.fontWeight !== rowWeight) rowEffort.style.fontWeight = rowWeight;
         }
       }
 
