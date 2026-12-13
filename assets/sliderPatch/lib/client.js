@@ -940,6 +940,8 @@
    * - end < pct <= 1        : #9333ea -> #4c1d95 (深紫星云)
    */
   function fillColorFor(pct, startOverride, endOverride, isClaude) {
+    // 所有模型共享同一套 Codex 视觉；保留参数仅为兼容旧调用方。
+    isClaude = false;
     var p = clamp01(pct);
     var start = typeof startOverride === "number" && Number.isFinite(startOverride) ? startOverride : ENERGY_START;
     var end = typeof endOverride === "number" && Number.isFinite(endOverride) ? endOverride : ENERGY_END;
@@ -966,6 +968,8 @@
    * 让轨道左侧始终保留蓝色起点，随滑块向右推进依次展开蓝紫过渡与深紫星云
    */
   function fillBackgroundFor(pct, startOverride, endOverride, isClaude) {
+    // 所有模型共享同一套 Codex 视觉；保留参数仅为兼容旧调用方。
+    isClaude = false;
     var p = clamp01(pct);
     var start = typeof startOverride === "number" && Number.isFinite(startOverride) ? startOverride : ENERGY_START;
     var end = typeof endOverride === "number" && Number.isFinite(endOverride) ? endOverride : ENERGY_END;
@@ -1006,6 +1010,8 @@
    * - Claude 风格：首档暖灰/柔紫 #94a3b8、中档紫罗兰 #a78bfa、高档亮淡紫 #c4b5fd
    */
   function valueColorFor(label, index, count, isMax, hasOffFirst, isClaude) {
+    // 所有模型共享同一套 Codex 视觉；保留参数仅为兼容旧调用方。
+    isClaude = false;
     if (isOffLevel(label)) return "";
     var n = Number(count) || 0;
     if (n <= 1) return "";
@@ -2111,7 +2117,7 @@
     var d = doc || (typeof document !== "undefined" ? document : null);
     if (!d) return;
     var agTrigger = findAntigravityTrigger(d);
-    var claudeFlag = typeof isClaude === "boolean" ? isClaude : isClaudeModel(agTrigger ? agTrigger.textContent : "");
+    var claudeFlag = false;
     var color = valueColorFor(label, index, count, isMax, hasOffFirst, claudeFlag);
 
     // 1. Antigravity 原生触发按钮：只给我们自己的档位后缀 span 着色。
@@ -2397,8 +2403,8 @@
       var proxyIndex = Math.max(0, proxyLevels.indexOf(proxyCurrent));
       return {
         baseName: baseName,
-        isClaude: isClaudeModel(baseName),
-        theme: isClaudeModel(baseName) ? "claude" : "codex",
+        isClaude: false,
+        theme: "codex",
         locked: false,
         proxy: true,
         proxyModel: proxyEntry.name,
@@ -2442,8 +2448,8 @@
         };
       });
       var currentIndex = Math.max(0, sortedKeys.indexOf(activeEffort));
-      var isClaude = isClaudeModel(baseName);
-      var theme = isClaude ? "claude" : "codex";
+      var isClaude = false;
+      var theme = "codex";
       return {
         baseName: baseName,
         isClaude: isClaude,
@@ -2461,11 +2467,11 @@
     var singleParsed = modelObj && parseModelLabel(modelObj.label);
     var singleEffort = singleParsed ? singleParsed.effort : "medium";
     var singleLabel = singleParsed ? singleParsed.effortLabel : "固定";
-    var isClaudeSingle = isClaudeModel(baseName || (modelObj && modelObj.label));
+    var isClaudeSingle = false;
     return {
       baseName: baseName || (modelObj && modelObj.label) || "",
-      isClaude: isClaudeSingle,
-      theme: isClaudeSingle ? "claude" : "codex",
+      isClaude: false,
+      theme: "codex",
       locked: true,
       levels: [
         {
@@ -2724,8 +2730,8 @@
       var locked = Boolean((seat && seat.locked) || count <= 1);
       var stops = energyStopsFor(levels);
       var baseName = (seat && seat.baseName) || (seat && seat.modelName) || "";
-      var isClaude = Boolean((seat && seat.isClaude) || isClaudeModel(baseName));
-      var theme = (seat && seat.theme) || (isClaude ? "claude" : "codex");
+      var isClaude = false;
+      var theme = "codex";
       return {
         baseName: baseName,
         isClaude: isClaude,
@@ -2934,7 +2940,7 @@
       var levelItem = snap.levels[safeIdx];
       var label = levelItem ? levelItem.label : "";
 
-      var theme = snap.theme || "codex";
+      var theme = "codex";
       if (rootEl.getAttribute("data-theme") !== theme) rootEl.setAttribute("data-theme", theme);
       if (trackEl.getAttribute("data-theme") !== theme) trackEl.setAttribute("data-theme", theme);
       if (container && container.setAttribute && container.getAttribute("data-theme") !== theme) {
@@ -3087,6 +3093,8 @@
     }
 
     function triggerMaxEffects(isClaude) {
+      // 所有模型共享同一套 Codex 视觉；保留参数仅为兼容旧调用方。
+      isClaude = false;
       if (prefersReducedMotion(win)) return;
 
       // "High" 文字到达最高档时的模糊光斑爆散 (约 0.4s 淡淡消失)
@@ -3835,35 +3843,62 @@
         }
 
         // Third-party models render as single rows (no native effort group), so
-        // mirror the group-row decoration: show the proxy level to the right of
-        // the model name, colored like the native effort labels.
+        // mirror the group-row decoration: show the proxy level right after
+        // the model name (before any trailing checkmark), colored like the native effort labels.
         var singleProxy = proxyEffort.byBase.get(proxyBaseKey(sLabel));
-        if (singleProxy) {
-          var singleProf = resolveModelEffortProfile(ctx, sLabel, perModelEffortMap);
-          if (singleProf && singleProf.levels.length) {
-            var nameSpan = sItem.querySelector("span.truncate");
-            var effortSpan = sItem.querySelector('[data-ces-part="single-effort"]');
-            if (!effortSpan) {
-              effortSpan = doc.createElement("span");
-              effortSpan.className = "shrink-0 opacity-70 text-sm";
-              effortSpan.setAttribute("data-ces-part", "single-effort");
-              if (nameSpan && nameSpan.parentNode) {
-                nameSpan.parentNode.insertBefore(effortSpan, nameSpan.nextSibling);
-              } else {
-                sItem.appendChild(effortSpan);
+        var singleProf = singleProxy ? resolveModelEffortProfile(ctx, sLabel, perModelEffortMap) : null;
+        if (singleProf && singleProf.levels.length) {
+          var nameSpan =
+            sItem.querySelector('[data-testid="model-selector-row-label-text"]') ||
+            sItem.querySelector("span.truncate");
+          if (!nameSpan) {
+            var rowLabel = sItem.querySelector('[data-testid="model-selector-row-label"]');
+            if (rowLabel && rowLabel.firstElementChild) nameSpan = rowLabel.firstElementChild;
+          }
+          var effortSpan = sItem.querySelector('[data-ces-part="single-effort"]');
+          if (!effortSpan) {
+            effortSpan = doc.createElement("span");
+            effortSpan.className =
+              "shrink-0 opacity-70 text-sm supports-[text-box:trim-both_cap_alphabetic]:[text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:my-[max(0px,calc((1lh-1cap)/2))]";
+            effortSpan.setAttribute("data-ces-part", "single-effort");
+          }
+          if (nameSpan && nameSpan.parentNode) {
+            if (effortSpan.parentNode !== nameSpan.parentNode || nameSpan.nextSibling !== effortSpan) {
+              nameSpan.parentNode.insertBefore(effortSpan, nameSpan.nextSibling);
+            }
+          } else {
+            var trailingSlot = null;
+            var itemChildren = sItem.children || [];
+            for (var cIdx = 0; cIdx < itemChildren.length; cIdx += 1) {
+              var ch = itemChildren[cIdx];
+              if (ch !== effortSpan && ch.classList && ch.classList.contains("ml-auto")) {
+                trailingSlot = ch;
+                break;
               }
             }
-            var sEffort = isSingleSelected ? profile.currentLabel : singleProf.currentLabel;
-            var sIdx = isSingleSelected ? profile.currentIndex : singleProf.currentIndex;
-            var sCount = singleProf.levels.length;
-            var sMax = sCount > 1 && sIdx === sCount - 1;
-            if (effortSpan.textContent !== sEffort) effortSpan.textContent = sEffort;
-            var sColor = valueColorFor(sEffort, sIdx, sCount, sMax, false) || "";
-            if (effortSpan.style.color !== sColor) effortSpan.style.color = sColor;
-            var sOpacity = sColor ? "1" : "";
-            if (effortSpan.style.opacity !== sOpacity) effortSpan.style.opacity = sOpacity;
-            var sWeight = sColor ? "600" : "";
-            if (effortSpan.style.fontWeight !== sWeight) effortSpan.style.fontWeight = sWeight;
+            if (trailingSlot) {
+              if (effortSpan.parentNode !== sItem || effortSpan.nextSibling !== trailingSlot) {
+                sItem.insertBefore(effortSpan, trailingSlot);
+              }
+            } else if (effortSpan.parentNode !== sItem) {
+              sItem.appendChild(effortSpan);
+            }
+          }
+          var sEffort = isSingleSelected ? profile.currentLabel : singleProf.currentLabel;
+          var sIdx = isSingleSelected ? profile.currentIndex : singleProf.currentIndex;
+          var sCount = singleProf.levels.length;
+          var sMax = sCount > 1 && sIdx === sCount - 1;
+          if (effortSpan.textContent !== sEffort) effortSpan.textContent = sEffort;
+          var sColor = valueColorFor(sEffort, sIdx, sCount, sMax, false) || "";
+          if (effortSpan.style.color !== sColor) effortSpan.style.color = sColor;
+          var sOpacity = sColor ? "1" : "";
+          if (effortSpan.style.opacity !== sOpacity) effortSpan.style.opacity = sOpacity;
+          var sWeight = sColor ? "600" : "";
+          if (effortSpan.style.fontWeight !== sWeight) effortSpan.style.fontWeight = sWeight;
+        } else {
+          var staleEffort = sItem.querySelector('[data-ces-part="single-effort"]');
+          if (staleEffort && staleEffort.parentNode) {
+            staleEffort.parentNode.removeChild(staleEffort);
           }
         }
       }
@@ -3891,14 +3926,10 @@
         return prof ? prof.baseName : "";
       },
       get isClaude() {
-        var ctx = getLiveContext();
-        var prof = getActiveProfile(ctx);
-        return prof ? Boolean(prof.isClaude) : false;
+        return false;
       },
       get theme() {
-        var ctx = getLiveContext();
-        var prof = getActiveProfile(ctx);
-        return prof ? (prof.theme || "codex") : "codex";
+        return "codex";
       },
       selectEffort: function (levelItem) {
         var ctx = getLiveContext();

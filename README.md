@@ -16,9 +16,8 @@
   `low/medium/high/xhigh/max` 五个 token，额外档位无法做成子菜单）。
 - 拖拽跨档即时切换（`pointermove` 阶段即调用
   `setModelConfigByLabelForConversation`），1/3 格宽迟滞棘轮防跳闪。
-- 双风格物理动效：Codex 风格圆纽光晕 + 22 星尘（Gemini 4 Argon /
-  Gemini 3.8 Flash）；Claude Code 风格胶囊点阵抖动扫掠波
-  （Claude Opus 5.5 / Claude Sonnet 5.5）。
+- 统一物理动效：Codex 风格圆纽光晕 + 22 星尘，Claude、Gemini 与第三方模型
+  共享同一套轨道、圆钮、颜色、刻度与交互状态，不再按模型切换 Claude 专属主题。
 - 右键 / 长按滑条呼出独立配置面板（动画效果、刻度点、诊断），配置存
   `localStorage["antigravity-codex-effort-slider:v1"]` 并跨窗口同步。
 - 安装方式：app.asar 持久补丁（每次启动自动生效）+ CDP 免重启热注入；
@@ -68,7 +67,7 @@ node assets/sliderPatch/tools/auto-heal.cjs                # 检查并修复（�
 
 ## 已知信息
 
-- 已验证支持版本：Antigravity 桌面端 2.32.1、Antigravity IDE 2.7.0。
+- 已验证支持版本：Antigravity 桌面端 2.32.1、2.40.0，Antigravity IDE 2.7.0。
 - Antigravity 每次更新都会替换 app.asar 导致补丁失效；更新后运行
   `tools/auto-heal.cjs` 即可重打。**已运行的窗口要重启或 CDP 热注入才会加载新 payload。**
 - Antigravity 插件 API 只提供 skills / rules / prompts / assets，不能在渲染进程挂载自定义
@@ -77,6 +76,8 @@ node assets/sliderPatch/tools/auto-heal.cjs                # 检查并修复（�
   但用纯净备份整体覆盖 app.asar 会同时清除两者。
 - 第三方模型档位依赖该插件的代理（默认 `127.0.0.1:50999`）。代理未运行时
   滑条只显示原生档位，模型行不会重复，也不会报错。
+- 第三方回复页脚的模型名由 `third-party-model-patch` 独立实现；本滑条只统一
+  推理档位主题，不修改原生 Response actions 操作栏。
 - 插件目录 `assets/sliderPatch/` 是唯一运行时来源，自包含、无外部路径依赖；
   删除其他源码副本不影响滑条。
 - 注意：`third-party-model-patch` 的 `assets/preload-inject.js` 内联了一份滑条代码
@@ -86,6 +87,13 @@ node assets/sliderPatch/tools/auto-heal.cjs                # 检查并修复（�
   再重打两个补丁，避免两份代码漂移。
 
 ## 本机改动记录
+
+### 2026-12-13 · 统一所有模型的滑动条主题
+
+Claude 不再激活独立的胶囊轨道、紫色配色和点阵动效；原生多档、代理多档与
+单档锁定三条渲染路径都固定使用 Codex 主题。最终渲染入口还会强制写入
+`data-theme="codex"`，颜色与光晕函数也忽略旧 `isClaude` 标记，避免历史状态
+造成视觉回退。回归自检：`node assets/sliderPatch/tools/test-shared-theme.cjs`。
 
 ### 2026-12-04 · v1.3.2：修复切换模型时整个 Hub 黑屏卡死（React removeChild 崩溃）
 

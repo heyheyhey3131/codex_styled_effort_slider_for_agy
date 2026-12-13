@@ -17,6 +17,10 @@ Antigravity IDE 的 `extensions/agy` 扩展（反向代理 + View Usage 300ms
 POST `/plugin/effort`（按会话生效）。因此原生下拉对这类模型只有一行是
 预期行为；档位数量（例如 DeepSeek 5 档、StepFun 4 档）由代理返回的
 `levels` 决定。代理未运行时滑条退回原生档位解析，不会报错。
+Claude、Gemini 与第三方模型统一使用 Codex 主题；不要重新按模型名激活
+`data-theme=\"claude\"`。修改 `lib/client.js` 后必须同步 modelPatch 的
+`assets/preload-inject.js` 内联副本（`sync-model-patch-embed.cjs`）。第三方回复页脚
+的模型名由 modelPatch 独立实现；本补丁不改原生 Response actions 操作栏。
 
 ## 0. 插件根目录
 
@@ -159,7 +163,7 @@ node <plugin>/assets/sliderPatch/tools/inject-cdp.cjs --uninstall  # 卸载
 3. 立即执行 `node <plugin>/assets/sliderPatch/tools/auto-heal.cjs` 重打；
    需要完整重装时再跑 `node <plugin>/assets/sliderPatch/tools/cli-install.cjs`。
 4. 已运行的窗口需重启或 `inject-cdp.cjs` 热注入后才会加载新 payload。
-4. 已验证版本：桌面端 **2.32.1**、IDE **2.7.0**。若新版结构变动导致
+4. 已验证版本：桌面端 **2.32.1**、**2.40.0**，IDE **2.7.0**。若新版结构变动导致
    「未在 app.asar 中找到 dist/preload.js 条目」等锚点错误，读取报错指出的
    目标文件，对照上游仓库 `tools/patch-asar.cjs` 更新锚点后重试；payload
    （`lib/client.js`）与版本无关，通常无需改动。
