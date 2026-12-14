@@ -2376,6 +2376,9 @@
     }
 
     // 代理档位优先：这是 none/minimal/default 等原生选择器没有的档位来源。
+    // 同时保留原生变体表，确保点击模型行时提交的是“被点击模型”的选项，
+    // 而不是 resolveModelEffortProfile 调用时的当前已选模型。
+    var nativeByEffort = baseName && ctx.effortIndex instanceof Map ? ctx.effortIndex.get(baseName) : null;
     var proxyEntry = baseName ? proxyEffort.byBase.get(proxyBaseKey(baseName)) : null;
     if (proxyEntry && proxyEntry.levels.length >= 2) {
       var proxyLevels = proxyEntry.levels.slice();
@@ -2390,11 +2393,14 @@
           proxyCurrent = proxyLevels[0];
         }
       }
+      var nativeOptionFor = function (level) {
+        return (nativeByEffort && (nativeByEffort.get(level) || nativeByEffort.get("high") || nativeByEffort.values().next().value)) || modelObj || selected;
+      };
       var proxyItems = proxyLevels.map(function (level) {
         return {
           effort: level,
           label: AG_EFFORT_LABELS[level] || level,
-          modelOption: modelObj || selected,
+          modelOption: nativeOptionFor(level),
           proxy: true,
           proxyBase: baseName,
           proxyModel: proxyEntry.name
@@ -2412,11 +2418,11 @@
         currentIndex: proxyIndex,
         currentEffort: proxyLevels[proxyIndex],
         currentLabel: AG_EFFORT_LABELS[proxyLevels[proxyIndex]] || proxyLevels[proxyIndex],
-        modelOption: modelObj || selected
+        modelOption: nativeOptionFor(proxyCurrent)
       };
     }
 
-    var byEffort = baseName && ctx.effortIndex instanceof Map ? ctx.effortIndex.get(baseName) : null;
+    var byEffort = nativeByEffort;
     if (byEffort && byEffort.size >= 2) {
       var sortedKeys = [];
       for (var i = 0; i < AG_EFFORT_ORDER.length; i += 1) {
